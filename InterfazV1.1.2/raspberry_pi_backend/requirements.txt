@@ -1,0 +1,27 @@
+# ═══════════════════════════════════════════════════════
+#  NAVI_Project — Dependencias del Backend
+#  Raspberry Pi 5 · Debian Trixie
+# ═══════════════════════════════════════════════════════
+
+# ── Framework Web ──
+fastapi
+uvicorn[standard]
+
+# ── Control GPIO (Motores DC — SA8302) ──
+gpiozero
+# lgpio se instala como dependencia del sistema o vía pip
+# En Raspberry Pi 5: sudo apt install python3-lgpio
+
+# ── Control Servos (PCA9685 — I2C) ──
+adafruit-blinka
+adafruit-circuitpython-pca9685
+adafruit-circuitpython-busdevice
+
+# ── Video Streaming ──
+picamera2
+# Nota: picamera2 generalmente se instala via apt en RPi:
+# sudo apt install python3-picamera2
+
+# ── Utilidades ──
+Jinja2
+psutil

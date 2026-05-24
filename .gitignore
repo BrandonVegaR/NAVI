@@ -1,0 +1,24 @@
+# Node / React
+node_modules/
+dist/
+build/
+.eslintcache
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+venv/
+.venv/
+env/
+
+# VS Code y Sistema
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Archivos locales de contexto (opcional, si no quieres que saturen tu GitHub)
+NAVY_CONTEXTO_MAESTRO.txt
+virtual/

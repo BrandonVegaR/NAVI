@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>NAVI — Robot Control</title>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>NAVI — Robot Control</title>
+<style>
+/* ════════════════════════════════════════════════════════════
+   NAVI HUD — Tactical Drone Station Theme
+   Fonts: Orbitron (display) + Share Tech Mono (data)
+   Palette: #030b14 bg | #00ffc8 accent | #ff2d55 danger
+            #ffc200 warn | #3af | grid lines
+   ════════════════════════════════════════════════════════════ */
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --bg:        #030b14;
+  --bg2:       #071420;
+  --bg3:       #0b1e30;
+  --bg4:       #0f2640;
+  --acc:       #00ffc8;
+  --acc2:      #00c89a;
+  --acc-glow:  rgba(0,255,200,.25);
+  --blue:      #33aaff;
+  --danger:    #ff2d55;
+  --warn:      #ffc200;
+  --grid:      rgba(0,255,200,.07);
+  --border:    rgba(0,255,200,.18);
+  --txt:       #c8e8e0;
+  --txt2:      #6fa89a;
+  --txt3:      #3f6860;
+  --font-ui:   'Orbitron',monospace;
+  --font-data: 'Share Tech Mono',monospace;
+}
+
+html,body{
+  width:100%;height:100%;overflow:hidden;
+  background:var(--bg);color:var(--txt);
+  font-family:var(--font-data);
+}
+
+/* ── HUD grid background ─────────────────────────────────── */
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:40px 40px;
+}
+
+/* ── Corner brackets ─────────────────────────────────────── */
+.bracket{
+  position:absolute;width:18px;height:18px;
+  border-color:var(--acc);border-style:solid;opacity:.7;
+}
+.bracket.tl{top:0;left:0;border-width:2px 0 0 2px}
+.bracket.tr{top:0;right:0;border-width:2px 2px 0 0}
+.bracket.bl{bottom:0;left:0;border-width:0 0 2px 2px}
+.bracket.br{bottom:0;right:0;border-width:0 2px 2px 0}
+
+/* ═══════════════════════════════════════════════════════════
+   APP LAYOUT: topbar + main(video 70% | panel 30%)
+   ═══════════════════════════════════════════════════════════ */
+#app{position:relative;z-index:1;display:flex;flex-direction:column;height:100vh;width:100vw}
+
+/* ── Top bar ─────────────────────────────────────────────── */
+#topbar{
+  flex-shrink:0;height:36px;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 14px;
+  background:rgba(3,11,20,.9);
+  border-bottom:1px solid var(--border);
+}
+#topbar .title{
+  font-family:var(--font-ui);font-size:13px;font-weight:900;
+  color:var(--acc);letter-spacing:4px;
+}
+.topbar-chips{display:flex;gap:8px;align-items:center}
+.chip{
+  font-family:var(--font-data);font-size:10px;
+  padding:3px 8px;border-radius:3px;
+  border:1px solid var(--border);background:var(--bg3);
+  display:flex;align-items:center;gap:5px;
+}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--txt3)}
+.chip.ok .dot{background:var(--acc);box-shadow:0 0 6px var(--acc)}
+.chip.warn .dot{background:var(--warn);box-shadow:0 0 6px var(--warn)}
+.chip.err .dot{background:var(--danger);box-shadow:0 0 6px var(--danger)}
+#ws-latency{font-family:var(--font-data);font-size:10px;color:var(--acc);min-width:60px;text-align:right}
+
+/* ── Main area ───────────────────────────────────────────── */
+#main{flex:1;display:flex;overflow:hidden;min-height:0}
+
+/* ══ VIDEO PANEL  70% ════════════════════════════════════════ */
+#video-panel{
+  position:relative;
+  flex:0 0 70%;
+  background:#000;
+  overflow:hidden;
+  border-right:1px solid var(--border);
+}
+#video-feed{
+  width:100%;height:100%;object-fit:cover;
+  display:block;
+}
+/* No-signal overlay */
+#no-signal{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;
+  background:repeating-linear-gradient(
+    0deg,rgba(0,0,0,.15) 0px,rgba(0,0,0,.15) 1px,
+    transparent 1px,transparent 4px);
+}
+#no-signal .ns-label{
+  font-family:var(--font-ui);font-size:24px;font-weight:900;
+  color:rgba(0,255,200,.3);letter-spacing:8px;
+}
+#no-signal .ns-sub{font-size:11px;color:var(--txt3);letter-spacing:3px}
+
+/* Scan-line overlay on video */
+#video-panel::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(
+    0deg,rgba(0,0,0,.08) 0px,rgba(0,0,0,.08) 1px,
+    transparent 1px,transparent 3px);
+}
+
+/* HUD overlays on video */
+#video-hud{
+  position:absolute;inset:0;pointer-events:none;z-index:5;
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:10px 14px;
+}
+.hud-row{display:flex;justify-content:space-between;align-items:flex-start}
+.hud-tag{
+  font-family:var(--font-data);font-size:10px;
+  color:rgba(0,255,200,.7);
+  background:rgba(3,11,20,.6);
+  padding:2px 7px;border-radius:2px;
+  border:1px solid rgba(0,255,200,.2);
+}
+/* Crosshair center */
+#crosshair{
+  position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  pointer-events:none;opacity:.3;
+}
+#crosshair svg{width:60px;height:60px}
+
+/* Motor direction arrow HUD */
+#motor-arrow-hud{
+  position:absolute;bottom:50px;left:20px;
+  pointer-events:none;
+  display:grid;grid-template-columns:repeat(3,24px);grid-template-rows:repeat(3,24px);gap:2px;
+}
+.ma-btn{
+  width:24px;height:24px;border-radius:4px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;
+  background:rgba(3,11,20,.7);
+  border:1px solid rgba(0,255,200,.2);
+  color:rgba(0,255,200,.4);
+  transition:all .1s;
+}
+.ma-btn.active{
+  background:rgba(0,255,200,.25);
+  border-color:var(--acc);
+  color:var(--acc);
+  box-shadow:0 0 8px var(--acc-glow);
+}
+
+/* ══ CONTROL PANEL  30% ══════════════════════════════════════ */
+#ctrl-panel{
+  flex:0 0 30%;
+  display:flex;flex-direction:column;
+  overflow-y:auto;overflow-x:hidden;
+  background:var(--bg2);
+  scrollbar-width:thin;
+  scrollbar-color:var(--bg4) transparent;
+}
+#ctrl-panel::-webkit-scrollbar{width:4px}
+#ctrl-panel::-webkit-scrollbar-track{background:transparent}
+#ctrl-panel::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px}
+
+/* Section blocks */
+.sect{
+  position:relative;
+  border-bottom:1px solid var(--border);
+  padding:10px 12px;
+}
+.sect-title{
+  font-family:var(--font-ui);font-size:9px;font-weight:700;
+  color:var(--txt3);letter-spacing:3px;text-transform:uppercase;
+  margin-bottom:8px;
+}
+
+/* ── Status row ──────────────────────────────────────────── */
+#sect-status{padding:8px 12px}
+.status-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+
+/* Battery */
+.battery-widget{
+  display:flex;align-items:center;gap:6px;
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:5px;padding:5px 9px;flex:1;min-width:110px;
+}
+.bat-bar-wrap{
+  flex:1;height:8px;background:var(--bg4);border-radius:4px;overflow:hidden;
+}
+.bat-bar{height:100%;border-radius:4px;transition:width .5s,background .5s}
+.bat-pct{font-size:11px;min-width:35px;text-align:right}
+
+/* Latency widget */
+.lat-widget{
+  display:flex;flex-direction:column;align-items:center;
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:5px;padding:5px 9px;min-width:70px;
+}
+.lat-val{font-size:16px;font-weight:700;color:var(--acc)}
+.lat-lbl{font-size:8px;color:var(--txt3);letter-spacing:2px;margin-top:1px}
+
+/* HW badges */
+.hw-badges{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.hw-badge{
+  font-size:8px;padding:3px 6px;border-radius:3px;
+  border:1px solid var(--border);background:var(--bg3);
+  letter-spacing:1px;
+}
+.hw-badge.ok{color:var(--acc);border-color:rgba(0,255,200,.3)}
+.hw-badge.err{color:var(--danger);border-color:rgba(255,45,85,.3)}
+
+/* ── Xbox status ─────────────────────────────────────────── */
+#xbox-status{
+  display:flex;align-items:center;gap:7px;
+  font-size:10px;
+}
+.xbox-icon{font-size:18px;line-height:1}
+.xbox-name{color:var(--txt);flex:1}
+.xbox-badge{
+  font-family:var(--font-data);font-size:9px;
+  padding:2px 6px;border-radius:3px;
+  background:var(--bg3);border:1px solid var(--border);
+}
+.xbox-badge.connected{color:var(--acc);border-color:rgba(0,255,200,.3)}
+.xbox-badge.disconnected{color:var(--txt3)}
+
+/* ── Joystick styles ─────────────────────────────────────── */
+.joystick-wrap{
+  display:flex;align-items:center;justify-content:center;
+  padding:6px 0;
+}
+.joystick-outer{
+  position:relative;
+  border-radius:50%;
+  border:2px solid var(--border);
+  background:radial-gradient(circle at center, var(--bg4) 0%, var(--bg3) 100%);
+  box-shadow:inset 0 0 20px rgba(0,0,0,.5), 0 0 0 1px rgba(0,255,200,.05);
+  touch-action:none;user-select:none;cursor:grab;
+  flex-shrink:0;
+}
+.joystick-outer:active{cursor:grabbing}
+/* Cardinal lines */
+.joystick-outer::before,.joystick-outer::after{
+  content:'';position:absolute;background:rgba(0,255,200,.1);
+  top:50%;left:50%;transform:translate(-50%,-50%);
+}
+.joystick-outer::before{width:1px;height:100%}
+.joystick-outer::after{width:100%;height:1px}
+/* Zone ring */
+.joystick-zone{
+  position:absolute;top:50%;left:50%;
+  border-radius:50%;
+  border:1px dashed rgba(0,255,200,.12);
+  transform:translate(-50%,-50%);
+}
+.joystick-thumb{
+  position:absolute;
+  border-radius:50%;
+  background:radial-gradient(circle at 35% 35%, #2af, var(--acc2));
+  border:2px solid var(--acc);
+  box-shadow:0 0 12px var(--acc-glow);
+  transform:translate(-50%,-50%);
+  pointer-events:none;
+  transition:box-shadow .1s;
+}
+.joystick-thumb.active{box-shadow:0 0 20px var(--acc-glow),0 0 40px rgba(0,255,200,.1)}
+.joystick-label{
+  font-family:var(--font-ui);font-size:8px;font-weight:700;
+  color:var(--txt3);letter-spacing:2px;text-align:center;
+  margin-top:4px;
+}
+/* Two joysticks side-by-side */
+.joystick-row{
+  display:flex;gap:0;
+  align-items:flex-start;justify-content:space-around;
+  padding:4px 8px;
+}
+.joystick-col{display:flex;flex-direction:column;align-items:center}
+
+/* ── Servo sliders ───────────────────────────────────────── */
+.servo-sliders{display:flex;flex-direction:column;gap:6px}
+.servo-row{display:flex;align-items:center;gap:8px}
+.servo-name{
+  font-family:var(--font-ui);font-size:8px;font-weight:700;
+  color:var(--txt3);letter-spacing:1px;width:52px;flex-shrink:0;
+}
+.servo-range{flex:1;position:relative}
+input[type=range].servo-slider{
+  -webkit-appearance:none;appearance:none;
+  width:100%;height:6px;border-radius:3px;
+  background:var(--bg4);outline:none;cursor:pointer;
+  touch-action:none;
+}
+input[type=range].servo-slider::-webkit-slider-runnable-track{
+  height:6px;border-radius:3px;
+  background:linear-gradient(to right, var(--acc) 0%, var(--acc) var(--pct,50%), var(--bg4) var(--pct,50%));
+}
+input[type=range].servo-slider::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;
+  width:16px;height:16px;border-radius:50%;
+  background:var(--acc);border:2px solid #fff;
+  box-shadow:0 0 8px var(--acc-glow);cursor:pointer;
+  margin-top:-5px;
+}
+input[type=range].servo-slider::-moz-range-thumb{
+  width:16px;height:16px;border-radius:50%;
+  background:var(--acc);border:2px solid #fff;
+  box-shadow:0 0 8px var(--acc-glow);cursor:pointer;
+}
+.servo-val{
+  font-size:12px;color:var(--acc);min-width:30px;text-align:right;
+}
+
+/* ── Servo angle display ─────────────────────────────────── */
+.angle-display{
+  display:flex;gap:4px;flex-wrap:wrap;
+}
+.angle-card{
+  flex:1;min-width:45px;
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:5px;padding:5px 6px;text-align:center;
+}
+.angle-card .ac-name{
+  font-family:var(--font-ui);font-size:7px;color:var(--txt3);letter-spacing:1px;
+}
+.angle-card .ac-val{
+  font-family:var(--font-data);font-size:14px;color:var(--acc);
+  line-height:1.2;
+}
+.angle-card .ac-unit{font-size:8px;color:var(--txt3)}
+
+/* ── Emergency brake ─────────────────────────────────────── */
+#btn-emergency{
+  width:100%;padding:14px;
+  background:rgba(255,45,85,.1);
+  border:2px solid var(--danger);
+  border-radius:8px;
+  color:var(--danger);
+  font-family:var(--font-ui);font-size:13px;font-weight:900;
+  letter-spacing:4px;cursor:pointer;
+  transition:all .15s;
+  position:relative;overflow:hidden;
+}
+#btn-emergency:hover{background:rgba(255,45,85,.2);box-shadow:0 0 20px rgba(255,45,85,.3)}
+#btn-emergency:active,#btn-emergency.active{
+  background:rgba(255,45,85,.35);
+  box-shadow:0 0 40px rgba(255,45,85,.5),inset 0 0 20px rgba(255,45,85,.2);
+}
+#btn-emergency::before{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(
+    45deg,transparent 0,transparent 10px,
+    rgba(255,45,85,.05) 10px,rgba(255,45,85,.05) 20px);
+}
+
+/* ── Config panels (keyboard + gamepad) ──────────────────── */
+.config-toggle{
+  display:flex;align-items:center;justify-content:space-between;
+  cursor:pointer;padding:6px 12px;
+  background:var(--bg3);border-bottom:1px solid var(--border);
+  font-family:var(--font-ui);font-size:9px;font-weight:700;
+  color:var(--txt2);letter-spacing:2px;
+}
+.config-toggle:hover{background:var(--bg4)}
+.config-toggle .caret{
+  font-size:10px;color:var(--acc);
+  transition:transform .2s;
+}
+.config-toggle.open .caret{transform:rotate(180deg)}
+.config-body{display:none;padding:10px 12px}
+.config-body.open{display:block}
+
+.bind-grid{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:5px;
+}
+.bind-row{
+  display:flex;align-items:center;gap:6px;
+  background:var(--bg3);border-radius:4px;padding:5px 7px;
+  border:1px solid var(--border);
+}
+.bind-action{font-size:9px;color:var(--txt2);flex:1;letter-spacing:1px}
+.bind-keys{display:flex;gap:3px;flex-wrap:wrap}
+.key-chip{
+  font-size:8px;padding:2px 5px;
+  background:var(--bg4);border:1px solid var(--border);
+  border-radius:3px;color:var(--acc);cursor:pointer;
+  transition:all .1s;
+}
+.key-chip:hover{border-color:var(--acc);box-shadow:0 0 5px var(--acc-glow)}
+.key-chip.capturing{
+  border-color:var(--warn);color:var(--warn);
+  animation:pulse-warn .5s infinite alternate;
+}
+.key-chip.add-key{color:var(--txt3);border-style:dashed}
+.key-chip.gamepad-axis{color:var(--blue);border-color:rgba(51,170,255,.3)}
+.key-chip.gamepad-btn{color:var(--warn);border-color:rgba(255,194,0,.3)}
+
+@keyframes pulse-warn{
+  from{box-shadow:none}
+  to{box-shadow:0 0 8px rgba(255,194,0,.5)}
+}
+
+/* Capture overlay */
+#capture-overlay{
+  display:none;position:fixed;inset:0;z-index:1000;
+  background:rgba(3,11,20,.85);
+  align-items:center;justify-content:center;
+  flex-direction:column;gap:12px;
+}
+#capture-overlay.visible{display:flex}
+.capture-box{
+  background:var(--bg3);border:2px solid var(--acc);
+  border-radius:10px;padding:24px 36px;text-align:center;
+  box-shadow:0 0 40px var(--acc-glow);
+}
+.capture-title{font-family:var(--font-ui);font-size:14px;color:var(--acc);letter-spacing:4px;margin-bottom:10px}
+.capture-sub{font-size:11px;color:var(--txt2)}
+.capture-hint{font-size:10px;color:var(--txt3);margin-top:8px}
+
+/* ── Misc ────────────────────────────────────────────────── */
+.sep{height:1px;background:var(--border);margin:0}
+.flex-row{display:flex;gap:6px;align-items:center}
+.btn-small{
+  font-family:var(--font-data);font-size:9px;
+  padding:4px 8px;border-radius:3px;cursor:pointer;
+  background:var(--bg3);border:1px solid var(--border);
+  color:var(--txt2);transition:all .15s;
+}
+.btn-small:hover{border-color:var(--acc);color:var(--acc)}
+
+/* scroll reveal animation */
+@keyframes hud-in{
+  from{opacity:0;transform:translateY(-4px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.sect{animation:hud-in .3s ease forwards}
+</style>
+
+</head>
+<body>
+<!-- HTML BODY for navi_index.html -->
+<div id="app">
+
+  <!-- ══ TOP BAR ════════════════════════════════════════════ -->
+  <div id="topbar">
+    <span class="title">NAVI</span>
+    <div class="topbar-chips">
+      <div class="chip" id="chip-servo"><span class="dot"></span>SERVO</div>
+      <div class="chip" id="chip-gpio"><span class="dot"></span>MOTOR</div>
+      <div class="chip" id="chip-cam"><span class="dot"></span>CAM</div>
+      <div class="chip" id="chip-ws"><span class="dot"></span>WS</div>
+      <div class="chip" id="chip-xbox"><span class="dot"></span>XBOX</div>
+    </div>
+    <div id="ws-latency">-- ms</div>
+  </div>
+
+  <!-- ══ MAIN AREA ══════════════════════════════════════════ -->
+  <div id="main">
+
+    <!-- ─── VIDEO PANEL (70%) ─────────────────────────────── -->
+    <div id="video-panel">
+      <img id="video-feed" src="/video" alt="" onerror="onVideoError()" onload="onVideoLoad()">
+
+      <!-- No signal -->
+      <div id="no-signal">
+        <div class="bracket tl"></div>
+        <div class="bracket tr"></div>
+        <div class="bracket bl"></div>
+        <div class="bracket br"></div>
+        <div class="ns-label">NO SIGNAL</div>
+        <div class="ns-sub">CAMERA OFFLINE</div>
+      </div>
+
+      <!-- Video HUD overlay -->
+      <div id="video-hud">
+        <div class="hud-row">
+          <span class="hud-tag" id="hud-tl">NAVI CAM-11</span>
+          <span class="hud-tag" id="hud-tr">REC ●</span>
+        </div>
+        <div class="hud-row" style="justify-content:center">
+          <!-- center row intentionally empty, crosshair below -->
+        </div>
+        <div class="hud-row">
+          <span class="hud-tag" id="hud-bl">1280×720 30fps</span>
+          <span class="hud-tag" id="hud-br" style="color:var(--warn)"></span>
+        </div>
+      </div>
+
+      <!-- Crosshair -->
+      <div id="crosshair">
+        <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="30" cy="30" r="12" stroke="#00ffc8" stroke-width="1"/>
+          <circle cx="30" cy="30" r="2" fill="#00ffc8"/>
+          <line x1="30" y1="0"  x2="30" y2="15" stroke="#00ffc8" stroke-width="1"/>
+          <line x1="30" y1="45" x2="30" y2="60" stroke="#00ffc8" stroke-width="1"/>
+          <line x1="0"  y1="30" x2="15" y2="30" stroke="#00ffc8" stroke-width="1"/>
+          <line x1="45" y1="30" x2="60" y2="30" stroke="#00ffc8" stroke-width="1"/>
+        </svg>
+      </div>
+
+      <!-- Motor direction HUD overlay -->
+      <div id="motor-arrow-hud">
+        <div></div>
+        <div class="ma-btn" id="mhud-up">▲</div>
+        <div></div>
+        <div class="ma-btn" id="mhud-left">◄</div>
+        <div class="ma-btn" id="mhud-c">●</div>
+        <div class="ma-btn" id="mhud-right">►</div>
+        <div></div>
+        <div class="ma-btn" id="mhud-down">▼</div>
+        <div></div>
+      </div>
+    </div><!-- end video-panel -->
+
+    <!-- ─── CONTROL PANEL (30%) ───────────────────────────── -->
+    <div id="ctrl-panel">
+
+      <!-- STATUS ROW -->
+      <div class="sect" id="sect-status">
+        <div class="status-row" style="margin-bottom:6px">
+          <div class="battery-widget" id="bat-widget">
+            <span style="font-size:10px;color:var(--txt3)">BAT</span>
+            <div class="bat-bar-wrap">
+              <div class="bat-bar" id="bat-bar" style="width:85%;background:var(--acc)"></div>
+            </div>
+            <span class="bat-pct" id="bat-pct" style="color:var(--acc)">85%</span>
+          </div>
+          <div class="lat-widget">
+            <div class="lat-val" id="lat-val">--</div>
+            <div class="lat-lbl">MS PING</div>
+          </div>
+        </div>
+        <div class="hw-badges">
+          <span class="hw-badge" id="badge-servo">SERVO</span>
+          <span class="hw-badge" id="badge-gpio">GPIO</span>
+          <span class="hw-badge" id="badge-cam">CAM</span>
+          <!-- Xbox status inline -->
+          <div id="xbox-status" style="margin-left:auto">
+            <span class="xbox-icon">🎮</span>
+            <span class="xbox-name" id="xbox-name">No controller</span>
+            <span class="xbox-badge" id="xbox-badge">DISCONNECTED</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- JOYSTICKS ROW -->
+      <div class="sect">
+        <div class="sect-title">DRIVE · ARM</div>
+        <div class="joystick-row">
+          <!-- DC Motor joystick -->
+          <div class="joystick-col">
+            <div class="joystick-outer" id="js-motor" style="width:120px;height:120px">
+              <div class="joystick-zone" style="width:60%;height:60%"></div>
+              <div class="joystick-zone" style="width:85%;height:85%"></div>
+              <div class="joystick-thumb" id="js-motor-thumb" style="width:36px;height:36px;left:50%;top:50%"></div>
+            </div>
+            <div class="joystick-label">DRIVE</div>
+          </div>
+          <!-- Arm joystick (servos 12+13) -->
+          <div class="joystick-col">
+            <div class="joystick-outer" id="js-arm" style="width:120px;height:120px">
+              <div class="joystick-zone" style="width:60%;height:60%"></div>
+              <div class="joystick-zone" style="width:85%;height:85%"></div>
+              <div class="joystick-thumb" id="js-arm-thumb" style="width:36px;height:36px;left:50%;top:50%;background:radial-gradient(circle at 35% 35%,#fa0,#c80)"></div>
+            </div>
+            <div class="joystick-label">ARM 1·2</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SERVO SLIDERS -->
+      <div class="sect">
+        <div class="sect-title">SERVO CONTROL</div>
+        <div class="servo-sliders">
+          <!-- Camera servo 11: 0-126° -->
+          <div class="servo-row">
+            <span class="servo-name" style="color:var(--blue)">CAM·11</span>
+            <div class="servo-range">
+              <input type="range" class="servo-slider" id="sl-11" min="0" max="126" value="63" step="1" style="--pct:50%">
+            </div>
+            <span class="servo-val" id="sv-11">63°</span>
+          </div>
+          <!-- Rotate servo 14 -->
+          <div class="servo-row">
+            <span class="servo-name" style="color:var(--warn)">ROT·14</span>
+            <div class="servo-range">
+              <input type="range" class="servo-slider" id="sl-14" min="0" max="180" value="90" step="1" style="--pct:50%">
+            </div>
+            <span class="servo-val" id="sv-14">90°</span>
+          </div>
+          <!-- Gripper servo 15 -->
+          <div class="servo-row">
+            <span class="servo-name" style="color:var(--acc)">GRIP·15</span>
+            <div class="servo-range">
+              <input type="range" class="servo-slider" id="sl-15" min="0" max="180" value="90" step="1" style="--pct:50%">
+            </div>
+            <span class="servo-val" id="sv-15">90°</span>
+          </div>
+        </div>
+        <div style="margin-top:8px" class="flex-row">
+          <button class="btn-small" onclick="centerAll()">CENTER ALL</button>
+          <button class="btn-small" id="btn-arm-mode" onclick="toggleArmMode()">ARM: ABS</button>
+        </div>
+      </div>
+
+      <!-- ANGLE DISPLAY -->
+      <div class="sect">
+        <div class="sect-title">SERVO ANGLES</div>
+        <div class="angle-display">
+          <div class="angle-card">
+            <div class="ac-name">CAM</div>
+            <div class="ac-val" id="ac-11">63</div>
+            <div class="ac-unit">deg</div>
+          </div>
+          <div class="angle-card">
+            <div class="ac-name">ARM1</div>
+            <div class="ac-val" id="ac-12">90</div>
+            <div class="ac-unit">deg</div>
+          </div>
+          <div class="angle-card">
+            <div class="ac-name">ARM2</div>
+            <div class="ac-val" id="ac-13">90</div>
+            <div class="ac-unit">deg</div>
+          </div>
+          <div class="angle-card">
+            <div class="ac-name">ROT</div>
+            <div class="ac-val" id="ac-14">90</div>
+            <div class="ac-unit">deg</div>
+          </div>
+          <div class="angle-card">
+            <div class="ac-name">GRIP</div>
+            <div class="ac-val" id="ac-15">90</div>
+            <div class="ac-unit">deg</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- EMERGENCY BRAKE -->
+      <div class="sect">
+        <button id="btn-emergency" ontouchstart="triggerEmergency()" onclick="triggerEmergency()">
+          ⬛ E-STOP
+        </button>
+        <div style="margin-top:6px;font-size:9px;color:var(--txt3);text-align:center">
+          Space · Esc · Xbox [Menu] · [View]
+        </div>
+      </div>
+
+      <!-- KEYBOARD CONFIG -->
+      <div>
+        <div class="config-toggle" id="kb-toggle" onclick="toggleConfig('kb')">
+          ⌨ KEYBOARD BINDINGS
+          <span class="caret">▾</span>
+        </div>
+        <div class="config-body" id="kb-body">
+          <div class="bind-grid" id="kb-bind-grid"></div>
+          <div style="margin-top:8px" class="flex-row">
+            <button class="btn-small" onclick="resetKbBindings()">RESET DEFAULT</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- XBOX CONFIG -->
+      <div>
+        <div class="config-toggle" id="xbox-toggle" onclick="toggleConfig('xbox')">
+          🎮 XBOX BINDINGS
+          <span class="caret">▾</span>
+        </div>
+        <div class="config-body" id="xbox-body">
+          <div style="font-size:9px;color:var(--txt2);margin-bottom:8px;line-height:1.6">
+            Connect via <strong style="color:var(--acc)">USB</strong> or <strong style="color:var(--acc)">Bluetooth</strong>.
+            Browser uses Gamepad API — no drivers needed.
+          </div>
+          <div class="bind-grid" id="xbox-bind-grid"></div>
+          <div style="margin-top:8px" class="flex-row">
+            <button class="btn-small" onclick="resetXboxBindings()">RESET DEFAULT</button>
+            <button class="btn-small" onclick="calibrateGamepad()">CALIBRATE DEADZONES</button>
+          </div>
+          <div style="margin-top:8px;font-size:9px;color:var(--txt3);line-height:1.6">
+            Tip: On Linux, install <code style="color:var(--acc)">xboxdrv</code> or use kernel module
+            <code style="color:var(--acc)">xpad</code> for USB — auto-detected by browser.
+          </div>
+        </div>
+      </div>
+
+      <div style="height:20px"></div><!-- bottom padding -->
+    </div><!-- end ctrl-panel -->
+
+  </div><!-- end main -->
+</div><!-- end app -->
+
+<!-- Capture overlay for key binding -->
+<div id="capture-overlay">
+  <div class="capture-box">
+    <div class="capture-title">CAPTURE INPUT</div>
+    <div class="capture-sub" id="capture-action-name">Press a key or move a gamepad axis...</div>
+    <div class="capture-hint" id="capture-hint">Esc to cancel</div>
+  </div>
+</div>
+
+<script>
+/* ════════════════════════════════════════════════════════════
+   NAVI CONTROL SYSTEM — Frontend JavaScript
+   ════════════════════════════════════════════════════════════ */
+
+'use strict';
+
+// ═══════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════
+const S = {
+  // Motor control  (-1..1)
+  throttle: 0, steering: 0, brake: false, emergency: false,
+
+  // Arm joystick output (normalized -1..1)
+  armX: 0, armY: 0,  // maps to servo 13 (X) and 12 (Y)
+
+  // Servo angles (degrees)
+  angles: { 11: 63, 12: 90, 13: 90, 14: 90, 15: 90 },
+
+  // Arm joystick mode: 'rate' = rate control, 'abs' = absolute (NYI)
+  armMode: 'rate',
+
+  // Keys currently pressed
+  keys: new Set(),
+
+  // Input source priority: 'key' | 'gamepad' | 'touch'
+  inputSrc: 'touch',
+
+  // Gamepad deadzone
+  gpDeadzone: 0.12,
+
+  // WS latency
+  latency: 0,
+  lastTsClient: 0,
+
+  // Camera
+  cameraOk: false,
+};
+
+// ARM rate control constants
+const ARM_RATE = 3.0;       // degrees per 50ms frame at full deflection
+const ARM_TICK = 50;        // ms per arm update frame
+
+// ═══════════════════════════════════════════════════════════
+//  DEFAULT KEY BINDINGS
+// ═══════════════════════════════════════════════════════════
+const KB_ACTIONS = [
+  'forward','backward','left','right','brake','emergency',
+  'armUp','armDown','armLeft','armRight','gripOpen','gripClose',
+];
+const KB_LABELS = {
+  forward:'FORWARD', backward:'BACKWARD', left:'LEFT', right:'RIGHT',
+  brake:'BRAKE', emergency:'E-STOP',
+  armUp:'ARM UP', armDown:'ARM DOWN', armLeft:'ARM L', armRight:'ARM R',
+  gripOpen:'GRIP OPEN', gripClose:'GRIP CLOSE',
+};
+const KB_DEFAULTS = {
+  forward:   ['w','ArrowUp'],
+  backward:  ['s','ArrowDown'],
+  left:      ['a','ArrowLeft'],
+  right:     ['d','ArrowRight'],
+  brake:     [' '],
+  emergency: ['Escape'],
+  armUp:     ['i'],
+  armDown:   ['k'],
+  armLeft:   ['j'],
+  armRight:  ['l'],
+  gripOpen:  ['u'],
+  gripClose: ['o'],
+};
+
+let kbBindings = loadOrDefault('navi_kb_bindings', KB_DEFAULTS);
+
+// ═══════════════════════════════════════════════════════════
+//  DEFAULT XBOX / GAMEPAD BINDINGS
+// ═══════════════════════════════════════════════════════════
+// Format: { action: { type:'axis'|'button', index, invert?, threshold? } }
+const XBOX_DEFAULTS = {
+  throttle:  { type:'axis',   index:1, invert:true },   // Left Y (inverted)
+  steering:  { type:'axis',   index:0 },                 // Left X
+  armY:      { type:'axis',   index:3, invert:true },   // Right Y (inverted)
+  armX:      { type:'axis',   index:2 },                 // Right X
+  brake:     { type:'button', index:6 },                 // LT
+  gripOpen:  { type:'button', index:7 },                 // RT (value 0-1)
+  gripClose: { type:'button', index:5 },                 // RB
+  camLeft:   { type:'button', index:14 },                // D-Left
+  camRight:  { type:'button', index:15 },                // D-Right
+  center:    { type:'button', index:3 },                 // Y
+  emergency: { type:'button', index:9 },                 // Menu/Start
+};
+const XBOX_LABELS = {
+  throttle:'THROTTLE',  steering:'STEERING',
+  armY:'ARM Y',         armX:'ARM X',
+  brake:'BRAKE (LT)',   gripOpen:'GRIP OPEN (RT)', gripClose:'GRIP CLOSE (RB)',
+  camLeft:'CAM LEFT',   camRight:'CAM RIGHT',
+  center:'CENTER (Y)',  emergency:'E-STOP (☰)',
+};
+
+let xboxBindings = loadOrDefault('navi_xbox_bindings', XBOX_DEFAULTS);
+
+// ═══════════════════════════════════════════════════════════
+//  LOCAL STORAGE HELPERS
+// ═══════════════════════════════════════════════════════════
+function loadOrDefault(key, def) {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? JSON.parse(v) : JSON.parse(JSON.stringify(def));
+  } catch(e) { return JSON.parse(JSON.stringify(def)); }
+}
+function save(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch(e) {}
+}
+
+// ═══════════════════════════════════════════════════════════
+//  WEBSOCKET
+// ═══════════════════════════════════════════════════════════
+let ws = null;
+let wsReconnTimer = null;
+let wsSendTimer = null;
+
+function wsConnect() {
+  const url = 'ws://' + window.location.host + '/ws';
+  ws = new WebSocket(url);
+
+  ws.onopen = () => {
+    setChip('chip-ws', 'ok');
+    scheduleWsSend();
+  };
+  ws.onclose = () => {
+    setChip('chip-ws', 'err');
+    if (wsSendTimer) { clearInterval(wsSendTimer); wsSendTimer = null; }
+    wsReconnTimer = setTimeout(wsConnect, 2000);
+  };
+  ws.onerror = () => {};
+  ws.onmessage = (evt) => {
+    try {
+      const d = JSON.parse(evt.data);
+      // Latency
+      const lat = Math.round(performance.now() - S.lastTsClient);
+      S.latency = lat;
+      updateLatency(lat);
+      // Hardware status
+      if (d.hw) updateHwStatus(d.hw);
+      // Servo angles
+      if (d.servo_angles) updateAnglesFromServer(d.servo_angles);
+      // Battery
+      if (d.battery !== undefined) updateBattery(d.battery);
+    } catch(e) {}
+  };
+}
+
+function scheduleWsSend() {
+  if (wsSendTimer) clearInterval(wsSendTimer);
+  wsSendTimer = setInterval(wsSend, 50); // 20 Hz
+}
+
+function wsSend() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+  // Build servo payload
+  const payload = {
+    throttle:  S.throttle,
+    steering:  S.steering,
+    brake:     S.brake,
+    emergency: S.emergency,
+    s11: S.angles[11],
+    s12: S.angles[12],
+    s13: S.angles[13],
+    s14: S.angles[14],
+    s15: S.angles[15],
+    ts: performance.now(),
+  };
+  S.lastTsClient = payload.ts;
+  ws.send(JSON.stringify(payload));
+
+  // Reset emergency after one frame
+  if (S.emergency) S.emergency = false;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  JOYSTICK CLASS
+// ═══════════════════════════════════════════════════════════
+class Joystick {
+  constructor(outerEl, thumbEl, onUpdate) {
+    this.outer   = outerEl;
+    this.thumb   = thumbEl;
+    this.cb      = onUpdate;
+    this.x = 0; this.y = 0;
+    this.active  = false;
+    this.touchId = null;
+
+    const r = outerEl.getBoundingClientRect; // lazy
+    this._bind();
+  }
+
+  _bind() {
+    const el = this.outer;
+    el.addEventListener('mousedown',  e => this._start(e.clientX, e.clientY));
+    el.addEventListener('touchstart', e => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      this.touchId = t.identifier;
+      this._start(t.clientX, t.clientY);
+    }, { passive: false });
+
+    document.addEventListener('mousemove', e => this._move(e.clientX, e.clientY));
+    document.addEventListener('mouseup',   () => this._end());
+    document.addEventListener('touchmove', e => {
+      for (let t of e.changedTouches) {
+        if (t.identifier === this.touchId) this._move(t.clientX, t.clientY);
+      }
+    }, { passive: false });
+    document.addEventListener('touchend', e => {
+      for (let t of e.changedTouches) {
+        if (t.identifier === this.touchId) this._end();
+      }
+    });
+  }
+
+  _start(cx, cy) {
+    this.active = true;
+    this.thumb.classList.add('active');
+    this._move(cx, cy);
+  }
+
+  _move(cx, cy) {
+    if (!this.active) return;
+    const rect = this.outer.getBoundingClientRect();
+    const hw = rect.width / 2, hh = rect.height / 2;
+    let dx = (cx - rect.left - hw) / hw;
+    let dy = (cy - rect.top  - hh) / hh;
+    // Clamp to unit circle
+    const mag = Math.sqrt(dx*dx + dy*dy);
+    if (mag > 1) { dx /= mag; dy /= mag; }
+    this.x = dx; this.y = dy;
+    // Move thumb
+    this.thumb.style.left = (50 + dx * 45) + '%';
+    this.thumb.style.top  = (50 + dy * 45) + '%';
+    this.cb(dx, dy);
+  }
+
+  _end() {
+    if (!this.active) return;
+    this.active  = false;
+    this.touchId = null;
+    this.x = 0; this.y = 0;
+    this.thumb.classList.remove('active');
+    this.thumb.style.left = '50%';
+    this.thumb.style.top  = '50%';
+    this.cb(0, 0);
+  }
+
+  // Override x/y from external source (gamepad/keyboard)
+  setExternal(x, y) {
+    if (this.active) return; // touch has priority
+    this.thumb.style.left = (50 + x * 45) + '%';
+    this.thumb.style.top  = (50 + y * 45) + '%';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ARM RATE CONTROL LOOP
+// ═══════════════════════════════════════════════════════════
+let armTimer = null;
+
+function startArmLoop() {
+  if (armTimer) return;
+  armTimer = setInterval(() => {
+    const deadzone = 0.1;
+    let changed = false;
+
+    // Arm joystick: X → servo 13 (ARM-2), Y → servo 12 (ARM-1)
+    if (Math.abs(S.armX) > deadzone) {
+      const s12max = 180;
+      S.angles[13] = clamp(S.angles[13] + S.armX * ARM_RATE, 0, s12max);
+      changed = true;
+    }
+    if (Math.abs(S.armY) > deadzone) {
+      S.angles[12] = clamp(S.angles[12] - S.armY * ARM_RATE, 0, 180);
+      changed = true;
+    }
+
+    // Keyboard arm
+    if (S.keys.has(getKey(kbBindings.armUp)))    { S.angles[12] = clamp(S.angles[12] + ARM_RATE, 0, 180); changed = true; }
+    if (S.keys.has(getKey(kbBindings.armDown)))  { S.angles[12] = clamp(S.angles[12] - ARM_RATE, 0, 180); changed = true; }
+    if (S.keys.has(getKey(kbBindings.armLeft)))  { S.angles[13] = clamp(S.angles[13] - ARM_RATE, 0, 180); changed = true; }
+    if (S.keys.has(getKey(kbBindings.armRight))) { S.angles[13] = clamp(S.angles[13] + ARM_RATE, 0, 180); changed = true; }
+    if (S.keys.has(getKey(kbBindings.gripOpen))) { S.angles[15] = clamp(S.angles[15] + ARM_RATE, 0, 180); changed = true; }
+    if (S.keys.has(getKey(kbBindings.gripClose))){ S.angles[15] = clamp(S.angles[15] - ARM_RATE, 0, 180); changed = true; }
+
+    if (changed) syncSliders();
+  }, ARM_TICK);
+}
+
+function getKey(arr) { return Array.isArray(arr) ? arr[0] : arr; }
+
+// ═══════════════════════════════════════════════════════════
+//  KEYBOARD HANDLER
+// ═══════════════════════════════════════════════════════════
+function keyMatch(key, binding) {
+  if (!binding) return false;
+  const keys = Array.isArray(binding) ? binding : [binding];
+  return keys.includes(key);
+}
+
+function applyKeyState() {
+  // Throttle
+  const kFwd  = kbBindings.forward;
+  const kBwd  = kbBindings.backward;
+  const kL    = kbBindings.left;
+  const kR    = kbBindings.right;
+  const kBrk  = kbBindings.brake;
+  const kEmg  = kbBindings.emergency;
+
+  const anyFwd  = kFwd.some(k => S.keys.has(k));
+  const anyBwd  = kBwd.some(k => S.keys.has(k));
+  const anyL    = kL.some(k => S.keys.has(k));
+  const anyR    = kR.some(k => S.keys.has(k));
+  const anyBrk  = kBrk.some(k => S.keys.has(k));
+
+  if (anyBrk) {
+    S.throttle = 0; S.brake = true;
+  } else if (anyFwd && !anyBwd) {
+    S.throttle = 1; S.brake = false;
+  } else if (anyBwd && !anyFwd) {
+    S.throttle = -1; S.brake = false;
+  } else {
+    S.throttle = 0; S.brake = false;
+  }
+
+  if (anyL && !anyR)       S.steering = -1;
+  else if (anyR && !anyL)  S.steering =  1;
+  else                     S.steering =  0;
+
+  // Update motor joystick visual
+  jsMotor.setExternal(S.steering, -S.throttle);
+  updateMotorHud(S.throttle, S.steering);
+
+  S.inputSrc = (S.keys.size > 0) ? 'key' : 'touch';
+}
+
+document.addEventListener('keydown', e => {
+  // Don't capture when typing in an input
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  // Prevent page scroll for space/arrows
+  if ([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+
+  const k = e.key === ' ' ? ' ' : e.key;
+  S.keys.add(k);
+
+  // Emergency
+  if (kbBindings.emergency.includes(k)) triggerEmergency();
+
+  applyKeyState();
+});
+
+document.addEventListener('keyup', e => {
+  const k = e.key === ' ' ? ' ' : e.key;
+  S.keys.delete(k);
+  applyKeyState();
+});
+
+// ═══════════════════════════════════════════════════════════
+//  GAMEPAD (Xbox) HANDLER
+// ═══════════════════════════════════════════════════════════
+let gpIndex = null;
+let gpAnimFrame = null;
+
+window.addEventListener('gamepadconnected', e => {
+  gpIndex = e.gamepad.index;
+  const name = e.gamepad.id;
+  document.getElementById('xbox-name').textContent = name.substring(0,22);
+  document.getElementById('xbox-badge').textContent = 'CONNECTED';
+  document.getElementById('xbox-badge').className = 'xbox-badge connected';
+  setChip('chip-xbox', 'ok');
+  startGpLoop();
+});
+
+window.addEventListener('gamepaddisconnected', () => {
+  gpIndex = null;
+  document.getElementById('xbox-name').textContent = 'No controller';
+  document.getElementById('xbox-badge').textContent = 'DISCONNECTED';
+  document.getElementById('xbox-badge').className = 'xbox-badge disconnected';
+  setChip('chip-xbox', '');
+  if (gpAnimFrame) { cancelAnimationFrame(gpAnimFrame); gpAnimFrame = null; }
+});
+
+function startGpLoop() {
+  function loop() {
+    gpAnimFrame = requestAnimationFrame(loop);
+    if (gpIndex === null) return;
+    const gp = navigator.getGamepads()[gpIndex];
+    if (!gp) return;
+
+    const dz = S.gpDeadzone;
+    const applyAxis = (binding) => {
+      if (!binding || binding.type !== 'axis') return 0;
+      const v = gp.axes[binding.index] || 0;
+      const dv = Math.abs(v) > dz ? v : 0;
+      return binding.invert ? -dv : dv;
+    };
+    const applyBtn = (binding) => {
+      if (!binding || binding.type !== 'button') return 0;
+      const b = gp.buttons[binding.index];
+      if (!b) return 0;
+      const v = typeof b.value === 'number' ? b.value : (b.pressed ? 1 : 0);
+      return v > dz ? v : 0;
+    };
+    const btnPressed = (binding) => {
+      if (!binding || binding.type !== 'button') return false;
+      const b = gp.buttons[binding.index];
+      return b && b.pressed;
+    };
+
+    // Motor control (gamepad overrides keyboard when connected)
+    const gpThrottle = applyAxis(xboxBindings.throttle);
+    const gpSteering = applyAxis(xboxBindings.steering);
+    const gpBrake    = applyBtn(xboxBindings.brake) > 0.3;
+    const gpEmg      = btnPressed(xboxBindings.emergency);
+
+    if (gpEmg) { triggerEmergency(); return; }
+
+    S.throttle = gpThrottle;
+    S.steering = gpSteering;
+    S.brake    = gpBrake;
+
+    // Arm control
+    S.armX = applyAxis(xboxBindings.armX);
+    S.armY = applyAxis(xboxBindings.armY);
+
+    // Gripper via RT/RB
+    const gpGripOpen  = applyBtn(xboxBindings.gripOpen);
+    const gpGripClose = applyBtn(xboxBindings.gripClose) > 0.5;
+    if (gpGripOpen > 0.1)  S.angles[15] = clamp(S.angles[15] + gpGripOpen * ARM_RATE, 0, 180);
+    if (gpGripClose)        S.angles[15] = clamp(S.angles[15] - ARM_RATE, 0, 180);
+
+    // Camera pan with D-Pad
+    if (btnPressed(xboxBindings.camLeft))  S.angles[11] = clamp(S.angles[11] - ARM_RATE*0.8, 0, 126);
+    if (btnPressed(xboxBindings.camRight)) S.angles[11] = clamp(S.angles[11] + ARM_RATE*0.8, 0, 126);
+
+    // Center all with Y button
+    if (btnPressed(xboxBindings.center)) centerAll();
+
+    // Update visuals
+    jsMotor.setExternal(gpSteering, -gpThrottle);
+    jsArm.setExternal(S.armX, -S.armY);
+    updateMotorHud(S.throttle, S.steering);
+    syncSliders();
+
+    S.inputSrc = 'gamepad';
+  }
+  loop();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  SERVO SLIDER HANDLERS
+// ═══════════════════════════════════════════════════════════
+function initSliders() {
+  [11, 14, 15].forEach(ch => {
+    const sl = document.getElementById('sl-' + ch);
+    if (!sl) return;
+    sl.addEventListener('input', () => {
+      const v = parseInt(sl.value);
+      S.angles[ch] = v;
+      document.getElementById('sv-' + ch).textContent = v + '°';
+      updateSliderTrack(sl);
+      updateAngleCard(ch, v);
+    });
+    sl.addEventListener('touchmove', e => e.stopPropagation());
+    updateSliderTrack(sl);
+  });
+}
+
+function updateSliderTrack(sl) {
+  const pct = ((sl.value - sl.min) / (sl.max - sl.min) * 100).toFixed(1) + '%';
+  sl.style.setProperty('--pct', pct);
+}
+
+function syncSliders() {
+  [11, 14, 15].forEach(ch => {
+    const sl = document.getElementById('sl-' + ch);
+    if (!sl) return;
+    sl.value = Math.round(S.angles[ch]);
+    document.getElementById('sv-' + ch).textContent = Math.round(S.angles[ch]) + '°';
+    updateSliderTrack(sl);
+  });
+  [11,12,13,14,15].forEach(ch => updateAngleCard(ch, S.angles[ch]));
+}
+
+function updateAngleCard(ch, val) {
+  const el = document.getElementById('ac-' + ch);
+  if (el) el.textContent = Math.round(val);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UI UPDATES
+// ═══════════════════════════════════════════════════════════
+function updateMotorHud(throttle, steering) {
+  const DEAD = 0.1;
+  document.getElementById('mhud-up').classList.toggle('active', throttle > DEAD);
+  document.getElementById('mhud-down').classList.toggle('active', throttle < -DEAD);
+  document.getElementById('mhud-left').classList.toggle('active', steering < -DEAD);
+  document.getElementById('mhud-right').classList.toggle('active', steering > DEAD);
+  document.getElementById('mhud-c').classList.toggle('active', Math.abs(throttle) <= DEAD && Math.abs(steering) <= DEAD);
+}
+
+function setChip(id, state) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'chip' + (state ? ' ' + state : '');
+}
+
+function updateHwStatus(hw) {
+  setChip('chip-servo', hw.servo ? 'ok' : 'err');
+  setChip('chip-gpio',  hw.gpio  ? 'ok' : 'err');
+  setChip('chip-cam',   hw.camera? 'ok' : 'warn');
+  document.getElementById('badge-servo').className = 'hw-badge ' + (hw.servo ? 'ok' : 'err');
+  document.getElementById('badge-gpio').className  = 'hw-badge ' + (hw.gpio  ? 'ok' : 'err');
+  document.getElementById('badge-cam').className   = 'hw-badge ' + (hw.camera? 'ok' : 'err');
+  S.cameraOk = hw.camera;
+}
+
+function updateLatency(ms) {
+  const el = document.getElementById('lat-val');
+  const wsEl = document.getElementById('ws-latency');
+  const color = ms < 30 ? 'var(--acc)' : ms < 80 ? 'var(--warn)' : 'var(--danger)';
+  if (el) { el.textContent = ms; el.style.color = color; }
+  if (wsEl) wsEl.textContent = ms + ' ms';
+}
+
+function updateBattery(pct) {
+  const bar = document.getElementById('bat-bar');
+  const lbl = document.getElementById('bat-pct');
+  if (!bar || !lbl) return;
+  bar.style.width = pct + '%';
+  lbl.textContent = Math.round(pct) + '%';
+  const color = pct > 50 ? 'var(--acc)' : pct > 25 ? 'var(--warn)' : 'var(--danger)';
+  bar.style.background = color;
+  lbl.style.color = color;
+}
+
+function updateAnglesFromServer(angles) {
+  for (const [ch, val] of Object.entries(angles)) {
+    const c = parseInt(ch);
+    S.angles[c] = val;
+    updateAngleCard(c, val);
+  }
+}
+
+function onVideoError() {
+  document.getElementById('no-signal').style.display = 'flex';
+  document.getElementById('video-feed').style.opacity = '0';
+}
+function onVideoLoad() {
+  document.getElementById('no-signal').style.display = 'none';
+  document.getElementById('video-feed').style.opacity = '1';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ACTIONS
+// ═══════════════════════════════════════════════════════════
+function triggerEmergency() {
+  S.emergency = true;
+  S.throttle = 0; S.steering = 0; S.brake = true;
+  const btn = document.getElementById('btn-emergency');
+  btn.classList.add('active');
+  setTimeout(() => btn.classList.remove('active'), 600);
+}
+
+function centerAll() {
+  S.angles[11] = 63;
+  S.angles[12] = 90;
+  S.angles[13] = 90;
+  S.angles[14] = 90;
+  S.angles[15] = 90;
+  syncSliders();
+  // Tell server
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ center_all: true, ts: performance.now() }));
+  }
+}
+
+function toggleArmMode() {
+  S.armMode = S.armMode === 'rate' ? 'abs' : 'rate';
+  document.getElementById('btn-arm-mode').textContent = 'ARM: ' + (S.armMode === 'rate' ? 'RATE' : 'ABS');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CONFIG PANELS
+// ═══════════════════════════════════════════════════════════
+function toggleConfig(which) {
+  const toggle = document.getElementById(which + '-toggle');
+  const body   = document.getElementById(which + '-body');
+  const isOpen = body.classList.contains('open');
+  body.classList.toggle('open', !isOpen);
+  toggle.classList.toggle('open', !isOpen);
+}
+
+// ─── Keyboard bindings UI ────────────────────────────────
+function renderKbGrid() {
+  const grid = document.getElementById('kb-bind-grid');
+  grid.innerHTML = '';
+  KB_ACTIONS.forEach(action => {
+    const row = document.createElement('div');
+    row.className = 'bind-row';
+    row.innerHTML = '<span class="bind-action">' + (KB_LABELS[action]||action) + '</span><div class="bind-keys" id="kbkeys-' + action + '"></div>';
+    grid.appendChild(row);
+    renderKbKeys(action);
+  });
+}
+
+function renderKbKeys(action) {
+  const wrap = document.getElementById('kbkeys-' + action);
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const keys = kbBindings[action] || [];
+  keys.forEach((k, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'key-chip';
+    chip.textContent = displayKey(k);
+    chip.title = 'Click to remap, right-click to remove';
+    chip.onclick = () => captureKey(action, i, false);
+    chip.oncontextmenu = e => { e.preventDefault(); removeKbKey(action, i); };
+    wrap.appendChild(chip);
+  });
+  const add = document.createElement('span');
+  add.className = 'key-chip add-key';
+  add.textContent = '+';
+  add.title = 'Add key';
+  add.onclick = () => captureKey(action, -1, false);
+  wrap.appendChild(add);
+}
+
+function displayKey(k) {
+  const map = { ' ':'SPACE','ArrowUp':'↑','ArrowDown':'↓','ArrowLeft':'←','ArrowRight':'→','Escape':'ESC','Enter':'↵' };
+  return map[k] || k.toUpperCase();
+}
+
+function captureKey(action, idx, isGamepad) {
+  const overlay = document.getElementById('capture-overlay');
+  const actionName = document.getElementById('capture-action-name');
+  const hint = document.getElementById('capture-hint');
+  actionName.textContent = 'Action: ' + (KB_LABELS[action] || action);
+  hint.textContent = 'Press a key • Esc to cancel';
+  overlay.classList.add('visible');
+
+  const onKey = (e) => {
+    e.preventDefault();
+    if (e.key === 'Escape') { cleanup(); return; }
+    const k = e.key === ' ' ? ' ' : e.key;
+    if (idx === -1) {
+      kbBindings[action] = [...(kbBindings[action]||[]), k];
+    } else {
+      kbBindings[action][idx] = k;
+    }
+    save('navi_kb_bindings', kbBindings);
+    renderKbKeys(action);
+    cleanup();
+  };
+
+  function cleanup() {
+    overlay.classList.remove('visible');
+    document.removeEventListener('keydown', onKey, true);
+  }
+  document.addEventListener('keydown', onKey, true);
+}
+
+function removeKbKey(action, idx) {
+  const keys = kbBindings[action] || [];
+  if (keys.length <= 1) return; // keep at least one
+  keys.splice(idx, 1);
+  save('navi_kb_bindings', kbBindings);
+  renderKbKeys(action);
+}
+
+function resetKbBindings() {
+  kbBindings = JSON.parse(JSON.stringify(KB_DEFAULTS));
+  save('navi_kb_bindings', kbBindings);
+  renderKbGrid();
+}
+
+// ─── Xbox bindings UI ────────────────────────────────────
+function renderXboxGrid() {
+  const grid = document.getElementById('xbox-bind-grid');
+  grid.innerHTML = '';
+  Object.entries(XBOX_LABELS).forEach(([action, label]) => {
+    const row = document.createElement('div');
+    row.className = 'bind-row';
+    const b = xboxBindings[action] || {};
+    const chipClass = b.type === 'axis' ? 'gamepad-axis' : 'gamepad-btn';
+    const chipText = b.type === 'axis'
+      ? 'AXIS ' + b.index + (b.invert ? ' (inv)' : '')
+      : 'BTN ' + b.index;
+    row.innerHTML = '<span class="bind-action">' + label + '</span>' +
+      '<div class="bind-keys"><span class="key-chip ' + chipClass + '" id="xbind-' + action + '" onclick="captureXbox(\'' + action + '\')">' + chipText + '</span></div>';
+    grid.appendChild(row);
+  });
+}
+
+let xboxCapturing = false;
+let xboxCaptureAction = null;
+
+function captureXbox(action) {
+  if (gpIndex === null) {
+    alert('Connect Xbox controller first'); return;
+  }
+  const overlay = document.getElementById('capture-overlay');
+  const actionName = document.getElementById('capture-action-name');
+  const hint = document.getElementById('capture-hint');
+  actionName.textContent = 'Action: ' + (XBOX_LABELS[action] || action);
+  hint.textContent = 'Move a stick / press a button on Xbox controller • Esc to cancel';
+  overlay.classList.add('visible');
+  xboxCapturing = true;
+  xboxCaptureAction = action;
+
+  const gp0 = navigator.getGamepads()[gpIndex];
+  const baseAxes    = gp0 ? [...gp0.axes] : [];
+  const baseButtons = gp0 ? gp0.buttons.map(b => b.value) : [];
+
+  const pollTimer = setInterval(() => {
+    const gp = navigator.getGamepads()[gpIndex];
+    if (!gp) { cleanup(); return; }
+
+    // Detect axis movement > 0.5
+    for (let i = 0; i < gp.axes.length; i++) {
+      const delta = Math.abs(gp.axes[i] - (baseAxes[i] || 0));
+      if (delta > 0.5) {
+        xboxBindings[action] = { type: 'axis', index: i, invert: gp.axes[i] < 0 };
+        save('navi_xbox_bindings', xboxBindings);
+        renderXboxGrid(); cleanup(); return;
+      }
+    }
+    // Detect button press
+    for (let i = 0; i < gp.buttons.length; i++) {
+      if (gp.buttons[i].pressed && !(gp.buttons[i].value === (baseButtons[i]||0))) {
+        xboxBindings[action] = { type: 'button', index: i };
+        save('navi_xbox_bindings', xboxBindings);
+        renderXboxGrid(); cleanup(); return;
+      }
+    }
+  }, 50);
+
+  const onEsc = e => { if (e.key === 'Escape') cleanup(); };
+  document.addEventListener('keydown', onEsc, true);
+
+  function cleanup() {
+    clearInterval(pollTimer);
+    xboxCapturing = false;
+    overlay.classList.remove('visible');
+    document.removeEventListener('keydown', onEsc, true);
+  }
+}
+
+function resetXboxBindings() {
+  xboxBindings = JSON.parse(JSON.stringify(XBOX_DEFAULTS));
+  save('navi_xbox_bindings', xboxBindings);
+  renderXboxGrid();
+}
+
+function calibrateGamepad() {
+  alert('Move all sticks to center and press OK, then move to full range to calibrate deadzones.\n(Feature: read max noise from center, set deadzone to 1.5x)');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UTILITY
+// ═══════════════════════════════════════════════════════════
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+// ═══════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════
+let jsMotor, jsArm;
+
+document.addEventListener('DOMContentLoaded', () => {
+  // Joysticks
+  jsMotor = new Joystick(
+    document.getElementById('js-motor'),
+    document.getElementById('js-motor-thumb'),
+    (x, y) => {
+      S.steering = x;
+      S.throttle = -y;
+      S.brake = false;
+      updateMotorHud(S.throttle, S.steering);
+      S.inputSrc = 'touch';
+    }
+  );
+
+  jsArm = new Joystick(
+    document.getElementById('js-arm'),
+    document.getElementById('js-arm-thumb'),
+    (x, y) => {
+      S.armX = x;
+      S.armY = y;
+      S.inputSrc = 'touch';
+    }
+  );
+
+  initSliders();
+  startArmLoop();
+  wsConnect();
+  renderKbGrid();
+  renderXboxGrid();
+
+  // Fetch initial status
+  fetch('/api/status').then(r => r.json()).then(d => {
+    if (d.hw)           updateHwStatus(d.hw);
+    if (d.servo_angles) updateAnglesFromServer(d.servo_angles);
+    if (d.battery)      updateBattery(d.battery);
+  }).catch(() => {});
+
+  // Auto-reload video on error
+  setInterval(() => {
+    const img = document.getElementById('video-feed');
+    if (img && img.naturalWidth === 0 && img.src.includes('/video')) {
+      // try to reconnect video
+      img.src = '/video?' + Date.now();
+    }
+  }, 5000);
+});
+
+</script>
+</body>
+</html>

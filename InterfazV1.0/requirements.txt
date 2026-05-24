@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+lgpio
+adafruit-blinka
+adafruit-circuitpython-pca9685
+adafruit-circuitpython-motor
+adafruit-circuitpython-servokit
+adafruit-circuitpython-busdevice
+adafruit-circuitpython-register
+gpiozero
+Jinja2
+picamera2
+pillow

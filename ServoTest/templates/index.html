@@ -1,0 +1,753 @@
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🤖 TEST DE SERVOS - PCA9685</title>
+    <style>
+        /* ── Reset y variables ─────────────────── */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0f1923;
+            --bg-secondary: #1a2733;
+            --bg-card: #1e3044;
+            --accent: #00d4ff;
+            --accent-hover: #00a8cc;
+            --accent-glow: rgba(0, 212, 255, 0.3);
+            --success: #00e676;
+            --warning: #ffab00;
+            --danger: #ff5252;
+            --text-primary: #e0e0e0;
+            --text-secondary: #90a4ae;
+            --border: #2a3f52;
+            --channel-inactive: #263545;
+            --channel-active: #00d4ff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* ── Header ────────────────────────────── */
+        .header {
+            width: 100%;
+            background: var(--bg-secondary);
+            padding: 20px;
+            text-align: center;
+            border-bottom: 2px solid var(--accent);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            color: var(--accent);
+            letter-spacing: 2px;
+        }
+
+        .header p {
+            color: var(--text-secondary);
+            margin-top: 5px;
+            font-size: 0.9rem;
+        }
+
+        /* ── Contenedor principal ──────────────── */
+        .container {
+            width: 100%;
+            max-width: 900px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* ── Tarjetas ──────────────────────────── */
+        .card {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 24px;
+            border: 1px solid var(--border);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .card-title {
+            font-size: 1.1rem;
+            color: var(--accent);
+            margin-bottom: 16px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* ── Grid de canales (16 botones) ──────── */
+        .channels-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+        }
+
+        .channel-btn {
+            padding: 16px 8px;
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            background: var(--channel-inactive);
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .channel-btn:hover {
+            border-color: var(--accent);
+            background: rgba(0, 212, 255, 0.1);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px var(--accent-glow);
+        }
+
+        .channel-btn.selected {
+            border-color: var(--accent);
+            background: rgba(0, 212, 255, 0.2);
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+
+        .channel-btn.active::after {
+            content: '';
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            width: 8px;
+            height: 8px;
+            background: var(--success);
+            border-radius: 50%;
+            box-shadow: 0 0 6px var(--success);
+        }
+
+        .channel-btn .ch-number {
+            font-size: 1.3rem;
+            color: var(--accent);
+        }
+
+        .channel-btn .ch-angle {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        /* ── Control del slider ────────────────── */
+        .slider-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .current-info {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            flex-wrap: wrap;
+        }
+
+        .info-box {
+            text-align: center;
+            padding: 12px 24px;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            min-width: 120px;
+        }
+
+        .info-box .label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .info-box .value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: var(--accent);
+            margin-top: 4px;
+        }
+
+        /* ── Slider personalizado ──────────────── */
+        .slider-container {
+            width: 100%;
+            padding: 10px 0;
+        }
+
+        .angle-labels {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 12px;
+            border-radius: 6px;
+            background: linear-gradient(to right,
+                    var(--danger),
+                    var(--warning),
+                    var(--success),
+                    var(--warning),
+                    var(--danger));
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--accent);
+            border: 3px solid white;
+            box-shadow: 0 0 10px var(--accent-glow),
+                0 2px 6px rgba(0, 0, 0, 0.3);
+            cursor: grab;
+            transition: transform 0.15s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:active {
+            cursor: grabbing;
+            transform: scale(1.2);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--accent);
+            border: 3px solid white;
+            box-shadow: 0 0 10px var(--accent-glow);
+            cursor: grab;
+        }
+
+        /* ── Botones de acción ─────────────────── */
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .btn-center {
+            background: var(--warning);
+            color: #1a1a1a;
+        }
+
+        .btn-center:hover {
+            box-shadow: 0 4px 15px rgba(255, 171, 0, 0.4);
+        }
+
+        .btn-stop {
+            background: var(--danger);
+            color: white;
+        }
+
+        .btn-stop:hover {
+            box-shadow: 0 4px 15px rgba(255, 82, 82, 0.4);
+        }
+
+        .btn-stop-all {
+            background: #b71c1c;
+            color: white;
+        }
+
+        .btn-stop-all:hover {
+            box-shadow: 0 4px 15px rgba(183, 28, 28, 0.4);
+        }
+
+        .btn-preset {
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+        }
+
+        .btn-preset:hover {
+            border-color: var(--accent);
+            box-shadow: 0 4px 15px var(--accent-glow);
+        }
+
+        /* ── Log de actividad ──────────────────── */
+        .log-container {
+            max-height: 150px;
+            overflow-y: auto;
+            background: var(--bg-primary);
+            border-radius: 8px;
+            padding: 12px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.8rem;
+            border: 1px solid var(--border);
+        }
+
+        .log-entry {
+            padding: 3px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            color: var(--text-secondary);
+        }
+
+        .log-entry .timestamp {
+            color: var(--accent);
+        }
+
+        /* ── Visualización del servo ───────────── */
+        .servo-visual {
+            display: flex;
+            justify-content: center;
+            padding: 10px 0;
+        }
+
+        .servo-gauge {
+            position: relative;
+            width: 200px;
+            height: 110px;
+            overflow: hidden;
+        }
+
+        .servo-gauge .gauge-bg {
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            border: 8px solid var(--bg-secondary);
+            border-top-color: transparent;
+            border-right-color: transparent;
+            transform: rotate(225deg);
+            position: absolute;
+            bottom: 0;
+        }
+
+        .servo-gauge .needle {
+            position: absolute;
+            bottom: 5px;
+            left: 50%;
+            width: 4px;
+            height: 85px;
+            background: var(--accent);
+            transform-origin: bottom center;
+            transform: translateX(-50%) rotate(-90deg);
+            transition: transform 0.3s ease;
+            border-radius: 2px;
+            box-shadow: 0 0 10px var(--accent-glow);
+        }
+
+        .servo-gauge .center-dot {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 16px;
+            height: 16px;
+            background: var(--accent);
+            border-radius: 50%;
+            border: 3px solid var(--bg-card);
+            z-index: 2;
+        }
+
+        /* ── Responsive ────────────────────────── */
+        @media (max-width: 600px) {
+            .channels-grid {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 6px;
+            }
+
+            .channel-btn {
+                padding: 10px 4px;
+                font-size: 0.8rem;
+            }
+
+            .header h1 {
+                font-size: 1.3rem;
+            }
+
+            .info-box .value {
+                font-size: 1.4rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Header -->
+    <div class="header">
+        <h1>🤖 TEST DE SERVOS NAVI</h1>
+        <p>PCA9685 • Raspberry Pi 5 • 16 Canales</p>
+    </div>
+
+    <div class="container">
+
+        <!-- Canales -->
+        <div class="card">
+            <div class="card-title">📡 Canales PCA9685</div>
+            <div class="channels-grid" id="channelsGrid">
+                <!-- Se generan con JS -->
+            </div>
+        </div>
+
+        <!-- Control del servo -->
+        <div class="card">
+            <div class="card-title">🎛️ Control del Servo</div>
+            <div class="slider-section">
+
+                <!-- Información actual -->
+                <div class="current-info">
+                    <div class="info-box">
+                        <div class="label">Canal</div>
+                        <div class="value" id="displayChannel">0</div>
+                    </div>
+                    <div class="info-box">
+                        <div class="label">Ángulo</div>
+                        <div class="value" id="displayAngle">90°</div>
+                    </div>
+                    <div class="info-box">
+                        <div class="label">Cuenta PWM</div>
+                        <div class="value" id="displayCount">330</div>
+                    </div>
+                </div>
+
+                <!-- Visualización tipo gauge -->
+                <div class="servo-visual">
+                    <div class="servo-gauge">
+                        <div class="gauge-bg"></div>
+                        <div class="needle" id="servoNeedle"></div>
+                        <div class="center-dot"></div>
+                    </div>
+                </div>
+
+                <!-- Slider -->
+                <div class="slider-container">
+                    <div class="angle-labels">
+                        <span>0°</span>
+                        <span>45°</span>
+                        <span>90°</span>
+                        <span>135°</span>
+                        <span>180°</span>
+                    </div>
+                    <input type="range" id="servoSlider" min="0" max="180" value="90" step="1">
+                </div>
+
+                <!-- Botones de presets -->
+                <div class="action-buttons">
+                    <button class="btn btn-preset" onclick="setPreset(0)">0°</button>
+                    <button class="btn btn-preset" onclick="setPreset(45)">45°</button>
+                    <button class="btn btn-center" onclick="setPreset(90)">🎯 90°</button>
+                    <button class="btn btn-preset" onclick="setPreset(135)">135°</button>
+                    <button class="btn btn-preset" onclick="setPreset(180)">180°</button>
+                </div>
+
+                <!-- Botones de acción -->
+                <div class="action-buttons">
+                    <button class="btn btn-stop" onclick="stopChannel()">
+                        ⏹️ Detener Canal
+                    </button>
+                    <button class="btn btn-stop-all" onclick="stopAll()">
+                        🛑 Detener Todos
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Log -->
+        <div class="card">
+            <div class="card-title">📋 Registro de Actividad</div>
+            <div class="log-container" id="logContainer">
+                <div class="log-entry">
+                    <span class="timestamp">[Sistema]</span> Interfaz cargada.
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // ── Estado global ─────────────────────────
+        let selectedChannel = 0;
+        let channelAngles = {};
+        let channelActive = {};
+        let debounceTimer = null;
+
+        // Inicializar estados
+        for (let i = 0; i < 16; i++) {
+            channelAngles[i] = 90;
+            channelActive[i] = false;
+        }
+
+        // ── Constantes ────────────────────────────
+        const MIN_COUNT = 120;
+        const MAX_COUNT = 560;
+
+        // ── Inicialización ────────────────────────
+        document.addEventListener('DOMContentLoaded', () => {
+            createChannelButtons();
+            setupSlider();
+            selectChannel(0);
+            fetchStatus();
+        });
+
+        // ── Crear botones de canales ──────────────
+        function createChannelButtons() {
+            const grid = document.getElementById('channelsGrid');
+            grid.innerHTML = '';
+
+            for (let i = 0; i < 16; i++) {
+                const btn = document.createElement('button');
+                btn.className = 'channel-btn';
+                btn.id = `ch-btn-${i}`;
+                btn.innerHTML = `
+                    <span class="ch-number">${i}</span>
+                    <span class="ch-angle" id="ch-angle-${i}">90°</span>
+                `;
+                btn.onclick = () => selectChannel(i);
+                grid.appendChild(btn);
+            }
+        }
+
+        // ── Seleccionar canal ─────────────────────
+        async function selectChannel(channel) {
+            selectedChannel = channel;
+
+            // Actualizar UI de botones
+            document.querySelectorAll('.channel-btn').forEach((btn, idx) => {
+                btn.classList.toggle('selected', idx === channel);
+            });
+
+            // Actualizar display
+            document.getElementById('displayChannel').textContent = channel;
+
+            // Actualizar slider al ángulo guardado del canal
+            const angle = channelAngles[channel] || 90;
+            document.getElementById('servoSlider').value = angle;
+            updateDisplay(angle);
+
+            // Notificar al servidor
+            try {
+                const resp = await fetch(`/api/channel/${channel}`, {
+                    method: 'POST'
+                });
+                const data = await resp.json();
+                if (data.angle !== undefined) {
+                    channelAngles[channel] = data.angle;
+                    document.getElementById('servoSlider').value = data.angle;
+                    updateDisplay(data.angle);
+                }
+            } catch (err) {
+                addLog(`Error seleccionando canal ${channel}`, 'error');
+            }
+
+            addLog(`Canal ${channel} seleccionado`);
+        }
+
+        // ── Configurar slider ─────────────────────
+        function setupSlider() {
+            const slider = document.getElementById('servoSlider');
+
+            // Evento input: actualiza visual en tiempo real
+            slider.addEventListener('input', (e) => {
+                const angle = parseFloat(e.target.value);
+                updateDisplay(angle);
+
+                // Debounce: enviar al servidor tras 50ms
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(() => {
+                    sendServoCommand(selectedChannel, angle);
+                }, 5);
+            });
+
+            // Evento change: asegurar envío final
+            slider.addEventListener('change', (e) => {
+                const angle = parseFloat(e.target.value);
+                clearTimeout(debounceTimer);
+                sendServoCommand(selectedChannel, angle);
+            });
+        }
+
+        // ── Enviar comando al servo ───────────────
+        async function sendServoCommand(channel, angle) {
+            try {
+                const resp = await fetch(`/api/servo/${channel}/${angle}`, {
+                    method: 'POST'
+                });
+                const data = await resp.json();
+
+                if (data.error) {
+                    addLog(`Error: ${data.error}`, 'error');
+                    return;
+                }
+
+                // Actualizar estado local
+                channelAngles[channel] = angle;
+                channelActive[channel] = true;
+
+                // Actualizar ángulo en botón del canal
+                const angleLabel = document.getElementById(`ch-angle-${channel}`);
+                if (angleLabel) angleLabel.textContent = `${Math.round(angle)}°`;
+
+                // Marcar como activo
+                const btn = document.getElementById(`ch-btn-${channel}`);
+                if (btn) btn.classList.add('active');
+
+                updateDisplay(angle);
+
+            } catch (err) {
+                addLog(`Error de conexión: ${err.message}`, 'error');
+            }
+        }
+
+        // ── Actualizar displays ───────────────────
+        function updateDisplay(angle) {
+            angle = Math.round(angle);
+            const count = Math.round(MIN_COUNT + (angle / 180) * (MAX_COUNT - MIN_COUNT));
+
+            document.getElementById('displayAngle').textContent = `${angle}°`;
+            document.getElementById('displayCount').textContent = count;
+
+            // Mover aguja del gauge (-90° a +90° visualmente)
+            const needleAngle = -90 + angle;
+            document.getElementById('servoNeedle').style.transform =
+                `translateX(-50%) rotate(${needleAngle}deg)`;
+        }
+
+        // ── Presets ───────────────────────────────
+        function setPreset(angle) {
+            document.getElementById('servoSlider').value = angle;
+            updateDisplay(angle);
+            sendServoCommand(selectedChannel, angle);
+            addLog(`Preset ${angle}° → Canal ${selectedChannel}`);
+        }
+
+        // ── Detener canal actual ──────────────────
+        async function stopChannel() {
+            try {
+                const resp = await fetch(`/api/stop/${selectedChannel}`, {
+                    method: 'POST'
+                });
+                const data = await resp.json();
+
+                if (data.stopped) {
+                    channelActive[selectedChannel] = false;
+                    const btn = document.getElementById(`ch-btn-${selectedChannel}`);
+                    if (btn) btn.classList.remove('active');
+                    addLog(`Canal ${selectedChannel} detenido`);
+                }
+            } catch (err) {
+                addLog(`Error deteniendo canal: ${err.message}`, 'error');
+            }
+        }
+
+        // ── Detener todos ─────────────────────────
+        async function stopAll() {
+            try {
+                const resp = await fetch('/api/stop-all', { method: 'POST' });
+                const data = await resp.json();
+
+                if (data.stopped_all) {
+                    for (let i = 0; i < 16; i++) {
+                        channelActive[i] = false;
+                        const btn = document.getElementById(`ch-btn-${i}`);
+                        if (btn) btn.classList.remove('active');
+                    }
+                    addLog('🛑 Todos los canales detenidos');
+                }
+            } catch (err) {
+                addLog(`Error: ${err.message}`, 'error');
+            }
+        }
+
+        // ── Obtener estado del servidor ───────────
+        async function fetchStatus() {
+            try {
+                const resp = await fetch('/api/status');
+                const data = await resp.json();
+
+                if (data.channels) {
+                    for (let ch in data.channels) {
+                        const info = data.channels[ch];
+                        channelAngles[ch] = info.angle;
+                        channelActive[ch] = info.active;
+
+                        const angleLabel = document.getElementById(`ch-angle-${ch}`);
+                        if (angleLabel) angleLabel.textContent = `${Math.round(info.angle)}°`;
+
+                        const btn = document.getElementById(`ch-btn-${ch}`);
+                        if (btn && info.active) btn.classList.add('active');
+                    }
+                }
+
+                if (data.selected_channel !== undefined) {
+                    selectChannel(data.selected_channel);
+                }
+            } catch (err) {
+                addLog('No se pudo conectar al servidor', 'error');
+            }
+        }
+
+        // ── Agregar entrada al log ────────────────
+        function addLog(message, type = 'info') {
+            const container = document.getElementById('logContainer');
+            const now = new Date().toLocaleTimeString('es-ES');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            entry.innerHTML = `<span class="timestamp">[${now}]</span> ${message}`;
+
+            if (type === 'error') {
+                entry.style.color = '#ff5252';
+            }
+
+            container.appendChild(entry);
+            container.scrollTop = container.scrollHeight;
+
+            // Limitar entradas del log
+            while (container.children.length > 50) {
+                container.removeChild(container.firstChild);
+            }
+        }
+    </script>
+
+</body>
+
+</html>

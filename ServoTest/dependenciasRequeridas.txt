@@ -1,0 +1,8 @@
+# requirements.txt
+fastapi
+uvicorn[standard]
+lgpio
+adafruit-blinka
+adafruit-circuitpython-pca9685
+adafruit-circuitpython-busdevice
+Jinja2

@@ -1,0 +1,31 @@
+# =============================================================================
+#  NAVI Project — Dependencias del Backend
+#  Instalar dentro del entorno virtual:
+#    python3 -m venv venv
+#    source venv/bin/activate
+#    pip install -r requirements.txt
+# =============================================================================
+
+# ── Framework Web ─────────────────────────────────────────────────────────────
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+
+# ── GPIO — Motores DC (SA8302 via gpiozero + lgpio para RPi 5) ───────────────
+# NOTA: gpiozero necesita lgpio como backend para Raspberry Pi 5 (BCM2712)
+gpiozero>=2.0
+# lgpio se instala a nivel de sistema o via pip:
+#   sudo apt install python3-lgpio   ← recomendado
+#   pip install lgpio                ← alternativa
+#   pip install rpi-lgpio            ← wrapper compatible si lgpio falla
+
+# ── I2C — Servomotores (PCA9685 via Adafruit CircuitPython) ──────────────────
+adafruit-blinka>=8.33.0
+adafruit-circuitpython-pca9685>=3.4.15
+adafruit-circuitpython-busdevice>=5.2.9
+
+# ── Video (opcional — comentar si no hay cámara) ─────────────────────────────
+# opencv-python>=4.9.0  # Para cámaras USB
+# picamera2>=0.3.19     # Para PiCamera Module 3 (no via pip, instalar con apt)
+
+# ── Utilidades ────────────────────────────────────────────────────────────────
+python-multipart>=0.0.9  # Para subida de archivos via FastAPI (formularios)
